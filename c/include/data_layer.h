@@ -1,13 +1,27 @@
 #ifndef DATA_LAYER_H
 #define DATA_LAYER_H
 
-typedef struct {
-    int board[36];
+#ifndef CONSTANTS_H
+#include "constants.h"
+#endif
+
+typedef struct
+{
+    int x;
+    int y;
+} Coord;
+
+typedef struct 
+{
+    int board[BOARD_SIZE][BOARD_SIZE];
     int player;
-    int forced;
+    Coord forced;
     int quiet_turns;
 } GameState;
 
 int data_layer_get_player( const GameState *state );
+int data_layer_get_cell( const GameState *state, int x, int y );
+int data_layer_get_quiet_turns( const GameState *state );
+Coord data_layer_get_forced( const GameState *state );
 
 #endif

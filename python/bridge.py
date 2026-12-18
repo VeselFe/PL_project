@@ -18,7 +18,7 @@ PLAYER_CODES = {
 
 class CGameState( ctypes.Structure ):
     _fields_ = [
-        ("board", ctypes.c_int * CELL_COUNT),
+        ("board", (ctypes.c_int * SIZE) *SIZE),
         ("player", ctypes.c_int),
         ("forced", ctypes.c_int),
         ("quiet_turns", ctypes.c_int)
