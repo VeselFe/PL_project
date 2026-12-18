@@ -15,22 +15,23 @@ int data_layer_get_player( const GameState *state )
 
 int data_layer_get_cell( const GameState *state, int x, int y )
 {
-    if( state == NULL || x < 0 || x >= CELL_COUNT || y < 0 || y >= CELL_COUNT ) 
+    if( x < 0 || x >= BOARD_SIZE || y < 0 || y >= BOARD_SIZE ) 
     {
-        return DATA_LAYER_ERROR;
+        return INDEX_OVERFLOW;
     }
 
     return state->board[y][x];
 }
 
-Coord data_layer_get_forced( const GameState *state )
+int data_layer_get_forced( const GameState *state, Coord *out )
 {
-    if( state == NULL ) 
+    if( state == NULL || out == NULL ) 
     {
         return DATA_LAYER_ERROR;
     }
 
-    return state->forced;
+    *out = state->forced;
+    return 0;
 }
 
 int data_layer_get_quiet_turns( const GameState *state )

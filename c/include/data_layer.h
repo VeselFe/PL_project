@@ -13,6 +13,12 @@ typedef struct
 
 typedef struct 
 {
+    Coord from;
+    Coord to;
+} Move;
+
+typedef struct 
+{
     int board[BOARD_SIZE][BOARD_SIZE];
     int player;
     Coord forced;
@@ -22,6 +28,7 @@ typedef struct
 int data_layer_get_player( const GameState *state );
 int data_layer_get_cell( const GameState *state, int x, int y );
 int data_layer_get_quiet_turns( const GameState *state );
-Coord data_layer_get_forced( const GameState *state );
+int data_layer_get_forced( const GameState *state, Coord *out );
+
 
 #endif
