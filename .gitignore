@@ -1,6 +1,3 @@
-/game.dll
-/libgame.so
-/libgame.dylib
-/test_game
-/test_game.exe
 __pycache__/
+*.py[cod]
+.venv/

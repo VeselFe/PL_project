@@ -1,53 +1,58 @@
-from game_api import Game, SIDE, WHITE, BLACK, DRAW, PLAYING
+from .game import BLACK, DRAW, SIZE, WHITE, Game
 
-COLORS = {WHITE: "белые", BLACK: "чёрные"}
-SYMBOLS = {0: ".", WHITE: "w", BLACK: "b", 2: "W", -2: "B"}
+FILES = "abcdef"
+COLORS = {
+    WHITE: "белые", 
+    BLACK: "чёрные"
+}
 
 
-def square(text):
-    if len(text) != 2 or text[0] not in "abcdef" or text[1] not in "123456":
+def parse_square( text ):
+    if( len( text ) != 2 or text[0] not in FILES or text[1] not in "123456" ):
         raise ValueError
-    return (int(text[1]) - 1) * SIDE + "abcdef".index(text[0])
+    return FILES.index( text[0] ), int( text[1] ) - 1
 
 
-def label(index):
-    return "abcdef"[index % SIDE] + str(index // SIDE + 1)
+def label( square ):
+    x, y = square
+    return FILES[x] + str( y + 1 )
 
 
-def display(cells):
-    print("\n  a b c d e f")
-    for row in reversed(range(SIDE)):
-        print(row + 1, *(SYMBOLS[p] for p in cells[row * SIDE:(row + 1) * SIDE]))
+def show_board( board ):
+    print("\n ", *FILES)
+    for y in reversed( range( SIZE ) ):
+        print(y + 1, *(board.get((x, y), ".") for x in range( SIZE )))
 
 
-def play(game):
+def play():
+    game = Game()
     print("w — белые, b — чёрные, W и B — дамки. Для выхода введите q.")
     while True:
-        display(game.board())
-        result = game.result()
-        if result != PLAYING:
+        show_board( game.board )
+        result = game.result
+        if( result is not None ):
             print("Ничья." if result == DRAW else f"Победили {COLORS[result]}.")
             return
-        print("Ходят", COLORS[game.player()])
-        forced = game.forced()
-        if forced != -1:
-            print("Продолжите взятие с", label(forced))
-        print("Варианты:", ", ".join(f"{label(a)} {label(b)}" for a, b in game.moves()))
-        line = input("Откуда куда (например, b2 a3): ").strip().lower()
-        if line == "q":
+
+        print("Ходят", COLORS[game.player])
+        if( game.forced is not None ):
+            print("Продолжите взятие с клетки", label( game.forced ))
+        options = [f"{label(a)} {label(b)}" for a, b in game.legal_moves()]
+        print("Допустимые ходы:", ", ".join( options ))
+        line = input( "Откуда куда (например, b2 a3): " ).strip().lower()
+        if( line == "q" ):
             return
         try:
-            start, end = map(square, line.split())
+            start, end = map( parse_square, line.split() )
         except ValueError:
             print("Введите две клетки от a1 до f6 через пробел.")
             continue
-        if not game.apply(start, end):
+        if( not game.apply(( start, end )) ):
             print("Недопустимый ход. Выберите один из вариантов.")
 
 
 if __name__ == "__main__":
     try:
-        with Game() as game:
-            play(game)
-    except (EOFError, KeyboardInterrupt):
+        play()
+    except( EOFError, KeyboardInterrupt ):
         print()
