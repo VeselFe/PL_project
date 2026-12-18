@@ -1,4 +1,4 @@
-from .game import BLACK, DRAW, SIZE, WHITE, Game
+from game import BLACK, DRAW, SIZE, WHITE, Game
 
 FILES = "abcdef"
 COLORS = {
