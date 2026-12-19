@@ -43,3 +43,18 @@ int data_layer_get_quiet_turns( const GameState *state )
 
     return state->quiet_turns;
 }
+
+
+int data_layer_request_move( const GameState* state, Move* out_move )
+{
+    if( state == NULL || out_move == NULL ) 
+    {
+        return DATA_LAYER_ERROR;
+    }
+
+    // тестовый чек отправки хода
+    out_move->from = (Coord){0, 1};
+    out_move->to = (Coord){1, 2};
+
+    return 0;
+}

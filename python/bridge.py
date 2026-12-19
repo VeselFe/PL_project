@@ -1,4 +1,5 @@
 import ctypes
+from pathlib import Path
 
 try:
     from game import SIZE
@@ -48,6 +49,7 @@ class CGameState( ctypes.Structure ):
 
 def game_to_c_state( game ):
     """создать копию состояния игры в формате для C"""
+
     c_state = CGameState()
 
     for (x, y), piece in game.board.items():
@@ -66,14 +68,45 @@ def game_to_c_state( game ):
     return c_state
 
 
-def request_c_move():
-   """передать состояние C-агенту и запросить его ход"""
-   raise NotImplementedError
+def request_c_move( game ):
+    """передача состояния на си и обработка ответа"""
+
+    library = load_data_layer()
+
+    # Создаём C-представление состояния и структуру ответа
+    c_state = game_to_c_state( game )
+    c_move = CMove()
+
+    # Передаём C-функции адреса обеих структур.
+    status = library.data_layer_request_move(
+        ctypes.byref( c_state ),
+        ctypes.byref( c_move ),
+    )
+
+    if( status != 0 ):
+        raise RuntimeError(f"Ошибка запроса хода у C-агента: {status}")
+
+    return c_move_to_python( c_move )
 
 
 def c_move_to_python( c_move ):
     """преобразовать ответ агента в ход Python"""
+
     return (
         (c_move.from_.x, c_move.from_.y),
         (c_move.to.x, c_move.to.y),
     )
+
+def load_data_layer():
+    """загрузка DLL"""
+
+    library_path = Path(__file__).resolve().parent.parent / "data_layer.dll"
+    library = ctypes.CDLL( str(library_path) )
+
+    library.data_layer_request_move.argtypes = [
+        ctypes.POINTER( CGameState ),
+        ctypes.POINTER( CMove ),
+    ]
+    library.data_layer_request_move.restype = ctypes.c_int
+
+    return library
