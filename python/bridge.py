@@ -1,10 +1,9 @@
 import ctypes
 from pathlib import Path
 
-try:
-    from game import SIZE
-except ImportError:
-    from game import SIZE
+from functools import lru_cache
+
+from .game import SIZE
 
 
 PIECE_CODES = {
@@ -97,6 +96,7 @@ def c_move_to_python( c_move ):
         (c_move.to.x, c_move.to.y),
     )
 
+@lru_cache(maxsize=1)
 def load_data_layer():
     """загрузка DLL"""
 
