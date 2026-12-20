@@ -74,13 +74,13 @@ static int steps( const GameState* state, Coord from, Move* moves )
     return count;
 }
 
-/* Как Game._moves в Python, пока без учёта счётчика ничьей. */
+// пока без учёта счётчика ничьей
 static int position_moves( const GameState* state, Move* moves )
 {
     if( state->forced.x != -1 )
         return jumps( state, state->forced, moves );
 
-    /* Простые ходы разрешены только при отсутствии взятий на всей доске. */
+    // Простые ходы разрешены только если не обязан есть прямо сейчас
     int count = 0;
     for( int pass = 0; pass < 2 && count == 0; pass++ ) 
     {
@@ -120,11 +120,11 @@ int game_get_legal_moves( const GameState* state, Move* moves, int capacity, int
 
 int game_get_result( const GameState* state, int* result )
 {
-    if( !result || !valid_state(state) )
+    if( !result || !valid_state( state ) )
         return GAME_INVALID_ARGUMENT;
 
     Move list[GAME_MAX_MOVES];
-    if( position_moves(state, list) == 0 )
+    if( position_moves( state, list ) == 0 )
         *result = state->player == GAME_WHITE ? GAME_BLACK_WIN : GAME_WHITE_WIN;
     else if( state->quiet_turns >= GAME_DRAW_LIMIT )
         *result = GAME_DRAW;
@@ -159,7 +159,7 @@ int game_apply_move( GameState* state, Move move )
 
     int piece = state->board[from.y][from.x];
     int last_row = state->player == GAME_WHITE ? BOARD_SIZE - 1 : 0;
-    bool promoted = piece == state->player && to.y == last_row;
+    bool promoted = (piece == state->player) && (to.y == last_row);
     bool capture = abs(to.x - from.x) == 2;
 
     state->board[from.y][from.x] = GAME_EMPTY;
@@ -168,7 +168,7 @@ int game_apply_move( GameState* state, Move move )
         state->board[(from.y + to.y) / 2][(from.x + to.x) / 2] = GAME_EMPTY;
     state->quiet_turns = capture || promoted ? 0 : state->quiet_turns + 1;
 
-    /* Продолжение проверяем после снятия фигуры. Новая дамка завершает ход. */
+    // проверяем продолжение после снятия фигуры, новая дамка завершает ход
     Move next[4];
     if( capture && !promoted && jumps( state, to, next ) > 0 )  
     {

@@ -10,7 +10,9 @@ enum
 typedef enum 
 {
     DATA_LAYER_ERROR = 100,
-    INDEX_OVERFLOW = 101
+    INDEX_OVERFLOW = 101,
+    MCTS_NO_MOVE = 200,
+    MCTS_SEARCH_ERROR = 201
 } ErrorCode;
 
 

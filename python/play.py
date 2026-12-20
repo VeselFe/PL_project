@@ -1,4 +1,7 @@
-from game import BLACK, DRAW, SIZE, WHITE, Game
+import time
+
+from .game import BLACK, DRAW, SIZE, WHITE, Game
+from .bridge import request_c_move
 
 FILES = "abcdef"
 COLORS = {
