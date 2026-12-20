@@ -67,7 +67,11 @@ def game_to_c_state( game ):
     return c_state
 
 
-def request_c_move( game ):
+class Experience(ctypes.Structure):
+    _fields_ = [("weights", ctypes.c_double * 4)]
+
+
+def request_c_move(game, model=None, iterations=1000):
     """передача состояния на си и обработка ответа"""
 
     library = load_data_layer()
@@ -77,9 +81,9 @@ def request_c_move( game ):
     c_move = CMove()
 
     # Передаём C-функции адреса обеих структур.
-    status = library.data_layer_request_move(
-        ctypes.byref( c_state ),
-        ctypes.byref( c_move ),
+    status = library.mcts_search_with_model(
+        ctypes.byref(c_state), iterations, ctypes.byref(c_move),
+        ctypes.byref(model) if model is not None else None,
     )
 
     if( status != 0 ):
@@ -109,4 +113,17 @@ def load_data_layer():
     ]
     library.data_layer_request_move.restype = ctypes.c_int
 
+    library.mcts_search_with_model.argtypes = [
+        ctypes.POINTER(CGameState), ctypes.c_int, ctypes.POINTER(CMove),
+        ctypes.POINTER(Experience),
+    ]
+    library.mcts_search_with_model.restype = ctypes.c_int
+    library.experience_learn.argtypes = [
+        ctypes.POINTER(Experience), ctypes.POINTER(CGameState),
+        ctypes.c_int, ctypes.c_int,
+    ]
+    library.experience_learn.restype = ctypes.c_int
+    library.mcts_seed.argtypes = [ctypes.c_uint]
+    library.mcts_seed.restype = None
     return library
+

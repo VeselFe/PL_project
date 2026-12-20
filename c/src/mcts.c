@@ -20,6 +20,8 @@ typedef struct MCTSNode
 
     int child_count;
     int visits;
+    double prior;
+    double prior_weight;
 
     double total_reward;
 
@@ -101,7 +103,7 @@ static void free_tree( MCTSNode *node )
     free( node );
 }
 
-static MCTSNode *expand_node( MCTSNode *node )
+static MCTSNode *expand_node( MCTSNode *node, const Experience *model )
 {
     if( node == NULL || node->untried_count == 0 )
     {
@@ -124,6 +126,14 @@ static MCTSNode *expand_node( MCTSNode *node )
     if( child == NULL )
     {
         return NULL;
+    }
+
+    // Прогноз модели имеет вес четырёх симуляций только в нетерминальных узлах.
+    if( model && child->untried_count > 0 )
+    {
+        double white = experience_value( model, &new_state );
+        child->prior = node->state.player == GAME_WHITE ? white : 1.0 - white;
+        child->prior_weight = 4.0;
     }
 
     node->children[node->child_count] = child;
@@ -181,6 +191,12 @@ static int simulate_game( const GameState *state, int *result )
     }
 }
 
+static double mean_reward( const MCTSNode *node )
+{
+    return ( node->total_reward + node->prior_weight * node->prior ) /
+           ( node->visits + node->prior_weight );
+}
+
 static double calculate_uct( const MCTSNode *node )
 {
     if( node->visits == 0 )
@@ -188,7 +204,7 @@ static double calculate_uct( const MCTSNode *node )
         return DBL_MAX;
     }
 
-    double knowledge = node->total_reward / node->visits;
+    double knowledge = mean_reward( node );
     double exploration = UCT_CONST * sqrt( log( node->parent->visits ) / node->visits );
 
     return knowledge + exploration;
@@ -232,31 +248,20 @@ static MCTSNode *select_node( MCTSNode *node )
 
 static void backpropagate( MCTSNode *node, int result )
 {
-    if( node == NULL )
-    {
-        return;
-    }
-
-    int player;
-    if( node->parent != NULL )
-        player = node->parent->state.player;
-    else
-        player = node->state.player;
-
-    double reward = 0;
-    if( result == GAME_DRAW )   
-        reward = 0.5;
-    else if( player == GAME_WHITE && result == GAME_WHITE_WIN ) 
-        reward = 1.0;
-    else if( player == GAME_BLACK && result == GAME_BLACK_WIN ) 
-        reward = 1.0;
-
     while( node != NULL )
     {
+        // При серии взятий один игрок может сделать несколько прыжков подряд.
+        int player = node->parent ? node->parent->state.player : node->state.player;
         node->visits++;
-        node->total_reward += reward;
-
-        reward = 1.0 - reward;
+        if( result == GAME_DRAW )
+        {
+            node->total_reward += 0.5;
+        }
+        else if( ( player == GAME_WHITE && result == GAME_WHITE_WIN ) ||
+                 ( player == GAME_BLACK && result == GAME_BLACK_WIN ) )
+        {
+            node->total_reward += 1.0;
+        }
         node = node->parent;
     }
 }
@@ -279,7 +284,7 @@ static int best_move( const MCTSNode *root, Move *out_move )
             continue;
         }
 
-        double average_reward = child->total_reward / child->visits;
+        double average_reward = mean_reward( child );
 
         if( average_reward > best_reward )
         {
@@ -298,7 +303,7 @@ static int best_move( const MCTSNode *root, Move *out_move )
     return GAME_OK;
 }
 
-int mcts_search( const GameState *state, int iterations, Move *out_move )
+int mcts_search_with_model( const GameState *state, int iterations, Move *out_move, const Experience *model )
 {
     if( state == NULL || out_move == NULL || iterations <= 0 )
     {
@@ -331,7 +336,7 @@ int mcts_search( const GameState *state, int iterations, Move *out_move )
         }
         if( node->untried_count > 0 )
         {
-            node = expand_node( node );
+            node = expand_node( node, model );
 
             if( node == NULL )
             {
@@ -356,4 +361,14 @@ int mcts_search( const GameState *state, int iterations, Move *out_move )
     free_tree( root );
 
     return status;
+}
+
+int mcts_search( const GameState *state, int iterations, Move *out_move )
+{
+    return mcts_search_with_model( state, iterations, out_move, NULL );
+}
+
+void mcts_seed( unsigned seed )
+{
+    srand( seed );
 }

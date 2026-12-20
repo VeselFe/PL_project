@@ -2,7 +2,8 @@
 
 from time import perf_counter
 
-from .bridge import request_c_move
+from .bridge import game_to_c_state, request_c_move
+from .train import load_model, save_model, learn, train
 from .game import BLACK, DRAW, SIZE, WHITE, Game
 
 FILES = "abcdefghijklmnopqrstuvwxyz"[:SIZE]
@@ -48,6 +49,9 @@ def human_move(game):
 
 def play(human_color):
     game = Game()
+    model, games = load_model()
+    history = []
+    print(f'Загружено партий опыта: {games}')
     print("w — белые, b — чёрные, W и B — дамки.")
     turn_time = 0.0
     while True:
@@ -55,6 +59,9 @@ def play(human_color):
         result = game.result
         if result is not None:
             print("Ничья." if result == DRAW else f"Победили {COLORS[result]}.")
+            learn(model, history, result)
+            save_model(model, games + 1)
+            print('Опыт партии сохранён.')
             return result
 
         player = game.player
@@ -69,12 +76,13 @@ def play(human_color):
         else:
             print("MCTS выбирает ход…", flush=True)
             start = perf_counter()
-            move = request_c_move(game)
+            move = request_c_move(game, model if games else None)
             turn_time += perf_counter() - start
             if move not in game.legal_moves():
                 raise RuntimeError(f"MCTS вернул недопустимый ход {move!r}")
             print(f"MCTS: {label(move[0])} → {label(move[1])}")
 
+        history.append(game_to_c_state(game))
         if not game.apply(move):
             raise RuntimeError(f"Не удалось применить ход {move!r}")
 
@@ -89,12 +97,18 @@ def main():
         print(f"\nШашки {SIZE}×{SIZE}")
         print("1. Человек против MCTS")
         print("2. MCTS против MCTS (в разработке)")
-        print("3. Обучение на автоматических партиях (в разработке)")
+        print("3. Обучение MCTS против MCTS")
         print("0. Выход")
         mode = input("> ").strip().lower()
         if mode in ("0", "q"):
             return
-        if mode in ("2", "3"):
+        if mode == "3":
+            try:
+                train(int(input("Сколько партий добавить? ")))
+            except (ValueError, OSError, RuntimeError, AttributeError) as error:
+                print(f"Ошибка обучения: {error}")
+            continue
+        if mode == "2":
             print("Режим пока недоступен.")
             continue
         if mode != "1":
@@ -109,7 +123,7 @@ def main():
             continue
         try:
             play(WHITE if color == "1" else BLACK)
-        except (OSError, RuntimeError, ImportError, AttributeError) as error:
+        except (ValueError, OSError, RuntimeError, ImportError, AttributeError) as error:
             print(f"Не удалось продолжить партию: {error}")
 
 
