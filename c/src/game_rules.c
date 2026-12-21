@@ -35,40 +35,75 @@ static bool valid_state( const GameState* state )
     return inside( forced ) && state->board[forced.y][forced.x] * state->player > 0;
 }
 
-/* Для каждой фигуры возможно не более четырёх прыжков. */
 static int jumps( const GameState* state, Coord from, Move* moves )
 {
     int count = 0;
+    bool king = (abs( state->board[from.y][from.x] ) == 2);
+
     for( int dx = -1; dx <= 1; dx += 2 ) 
     {
         for( int dy = -1; dy <= 1; dy += 2 ) 
         {
-            Coord to = {from.x + 2 * dx, from.y + 2 * dy};
-            if( !inside(to) || state->board[to.y][to.x] != GAME_EMPTY )
-                continue;
+            Coord pos = {from.x + dx, from.y + dy};
 
-            /* Если оба конца на доске, середина тоже в её пределах. */
-            int neighbor = state->board[from.y + dy][from.x + dx];
-            if( neighbor * state->player < 0 )
+            while( king && inside( pos ) && state->board[pos.y][pos.x] == GAME_EMPTY )
+            {
+                pos.x += dx;
+                pos.y += dy;
+            }
+
+            // проверяем наличие фигуры противника
+            if( !inside( pos ) || state->board[pos.y][pos.x] * state->player >= 0 )
+            {
+                continue;
+            }
+
+            Coord to = {pos.x + dx, pos.y + dy};
+
+            // поиск возможных клеток приземления за съеденной фигурой
+            while( inside( to ) && state->board[to.y][to.x] == GAME_EMPTY )
+            {
                 moves[count++] = (Move){from, to};
+
+                if( !king )
+                {
+                    break;
+                }
+
+                to.x += dx;
+                to.y += dy;
+            }
         }
     }
+
     return count;
 }
 
-static int steps( const GameState* state, Coord from, Move* moves )
+static int steps( const GameState *state, Coord from, Move *moves )
 {
     int count = 0;
-    int piece = state->board[from.y][from.x];
-    for( int dy = -1; dy <= 1; dy += 2 ) 
+    bool king = abs( state->board[from.y][from.x] ) == 2;
+
+    for( int dy = -1; dy <= 1; dy += 2 )
     {
-        if( piece == state->player && dy != state->player )
+        if( !king && dy != state->player )
             continue;
-        for( int dx = -1; dx <= 1; dx += 2 ) 
+        for( int dx = -1; dx <= 1; dx += 2 )
         {
             Coord to = {from.x + dx, from.y + dy};
-            if( inside( to ) && state->board[to.y][to.x] == GAME_EMPTY )
+
+            while( inside( to ) && state->board[to.y][to.x] == GAME_EMPTY )
+            {
                 moves[count++] = (Move){from, to};
+
+                if( !king )
+                {
+                    break;
+                }
+
+                to.x += dx;
+                to.y += dy;
+            }
         }
     }
     return count;
@@ -160,16 +195,32 @@ int game_apply_move( GameState* state, Move move )
     int piece = state->board[from.y][from.x];
     int last_row = state->player == GAME_WHITE ? BOARD_SIZE - 1 : 0;
     bool promoted = (piece == state->player) && (to.y == last_row);
-    bool capture = abs(to.x - from.x) == 2;
+    bool capture = false;
 
+    // направление движения
+    int dx = to.x > from.x ? 1 : -1;
+    int dy = to.y > from.y ? 1 : -1;
+
+    // Ищем съеденную фигуру между началом и концом хода
+    for( int x = from.x + dx, y = from.y + dy; x != to.x; x += dx, y += dy )
+    {
+        if( state->board[y][x] != GAME_EMPTY )
+        {
+            state->board[y][x] = GAME_EMPTY;
+            capture = true;
+            break;
+        }
+    }
+
+    // перемещение
     state->board[from.y][from.x] = GAME_EMPTY;
     state->board[to.y][to.x] = promoted ? 2 * piece : piece;
-    if( capture )
-        state->board[(from.y + to.y) / 2][(from.x + to.x) / 2] = GAME_EMPTY;
+
+    // обновление счётчика ничьей
     state->quiet_turns = capture || promoted ? 0 : state->quiet_turns + 1;
 
-    // проверяем продолжение после снятия фигуры, новая дамка завершает ход
-    Move next[4];
+    // проверка продолжения взятия
+    Move next[2 * (BOARD_SIZE - 1)];
     if( capture && !promoted && jumps( state, to, next ) > 0 )  
     {
         state->forced = to;

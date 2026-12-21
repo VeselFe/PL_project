@@ -16,10 +16,8 @@ def initial_board():
                 board[x, y] = WHITE if y < 2 else BLACK
     return board
 
-
 def inside( x, y ):
     return 0 <= x < SIZE and 0 <= y < SIZE
-
 
 @dataclass
 class Game:
@@ -31,14 +29,28 @@ class Game:
     def _jumps( self, start ):
         x, y = start
         jumps = []
+        king = self.board[start].isupper()
         for dx in ( -1, 1 ):
             for dy in ( -1, 1 ):
-                neighbor = self.board.get(( x + dx, y + dy ))
-                if( not neighbor or neighbor.lower() == self.player ):
+                px, py = x + dx, y + dy
+                while king and inside(px, py) and (px, py) not in self.board:
+                    px += dx
+                    py += dy
+
+                # Проверяем наличие фигуры противника
+                piece = self.board.get((px, py))
+                if piece is None or piece.lower() == self.player:
                     continue
-                end = ( x + 2 * dx, y + 2 * dy )
-                if( inside(*end) and end not in self.board ):
-                    jumps.append(( start, end ))
+
+                px += dx
+                py += dy
+
+                while inside(px, py) and (px, py) not in self.board:
+                    jumps.append((start, (px, py)))
+                    if not king:
+                        break
+                    px += dx
+                    py += dy
         return jumps
 
     def _moves( self ):
@@ -54,12 +66,19 @@ class Game:
         steps = []
         forward = 1 if self.player == WHITE else -1
         for x, y in own:
-            directions = ( -1, 1 ) if self.board[x, y].isupper() else (forward,)
+            king = self.board[x, y].isupper()
+            directions = (-1, 1) if king else (forward,)
             for dy in directions:
-                for dx in ( -1, 1 ):
-                    end = ( x + dx, y + dy )
-                    if( inside(*end) and end not in self.board ):
-                        steps.append(( (x, y), end ))
+                for dx in (-1, 1):
+                    px, py = x + dx, y + dy
+                    while inside(px, py) and (px, py) not in self.board:
+                        steps.append(((x, y), (px, py)))
+
+                        if not king:
+                            break
+
+                        px += dx
+                        py += dy
         return steps
 
     def legal_moves( self ):
@@ -89,10 +108,18 @@ class Game:
         x, y = start
         nx, ny = end
         piece = self.board.pop( start )
-        capture = abs( nx - x ) == 2
-        if capture:
-            del self.board[( x + nx ) // 2, ( y + ny ) // 2]
+        capture = False
 
+        # Определение направления движения
+        dx = 1 if nx > x else -1
+        dy = 1 if ny > y else -1
+        for distance in range(1, abs(nx - x)):
+            pos = (x + distance * dx, y + distance * dy)
+            if pos in self.board:
+                del self.board[pos]
+                capture = True
+                break
+                
         last_row = SIZE - 1 if ( self.player == WHITE ) else 0
         promoted = piece.islower() and ( ny == last_row )
         self.board[end] = piece.upper() if promoted else piece

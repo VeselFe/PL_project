@@ -11,9 +11,10 @@ LDLIBS := -lm
 
 TARGET := data_layer.dll
 
-SOURCES := $(SRC_DIR)/data_layer.c \
-           $(SRC_DIR)/game_rules.c \
-           $(SRC_DIR)/mcts.c
+SOURCES := $(SRC_DIR)/data_layer.c  \
+           $(SRC_DIR)/game_rules.c  \
+           $(SRC_DIR)/mcts.c 		\
+		   $(SRC_DIR)/experience.c	
 
 HEADERS := $(wildcard $(INC_DIR)/*.h)
 OBJECTS := $(patsubst $(SRC_DIR)/%.c,$(OBJ_DIR)/%.o,$(SOURCES))

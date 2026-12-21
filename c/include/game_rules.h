@@ -1,7 +1,7 @@
 #ifndef GAME_RULES_H
 #define GAME_RULES_H
 
-#include "data_layer.h"
+#include "constants.h"
 
 enum
  {
@@ -29,6 +29,27 @@ typedef enum
     GAME_BLACK_WIN,
     GAME_DRAW
 } GameResult;
+
+typedef struct
+{
+    int x;
+    int y;
+} Coord;
+
+typedef struct 
+{
+    Coord from;
+    Coord to;
+} Move;
+
+typedef struct 
+{
+    int board[BOARD_SIZE][BOARD_SIZE];
+    int player;
+    Coord forced;
+    int quiet_turns;
+} GameState;
+
 
 int game_get_legal_moves( const GameState* state, Move* moves, int capacity, int* move_count );
 int game_apply_move( GameState* state, Move move );

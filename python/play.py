@@ -1,16 +1,17 @@
-"""Консольные шашки. Запуск из корня проекта: python3 -m python.play."""
-
 from time import perf_counter
 
 from .bridge import request_c_move
 from .game import BLACK, DRAW, SIZE, WHITE, Game
 
-FILES = "abcdefghijklmnopqrstuvwxyz"[:SIZE]
-COLORS = {WHITE: "белые", BLACK: "чёрные"}
+FILES = "abcdef"
+COLORS = {
+    WHITE: "белые", 
+    BLACK: "чёрные"
+}
 
 
-def parse_square(text):
-    if len(text) != 2 or text[0] not in FILES or text[1] not in "123456789":
+def parse_square( text ):
+    if( len( text ) != 2 or text[0] not in FILES or text[1] not in "123456" ):
         raise ValueError
     y = int(text[1]) - 1
     if y >= SIZE:
@@ -18,103 +19,97 @@ def parse_square(text):
     return FILES.index(text[0]), y
 
 
-def label(square):
+def label( square ):
     x, y = square
-    return FILES[x] + str(y + 1)
+    return FILES[x] + str( y + 1 )
 
 
-def show_board(board):
+def show_board( board ):
     print("\n ", *FILES)
-    for y in reversed(range(SIZE)):
-        print(y + 1, *(board.get((x, y), ".") for x in range(SIZE)))
+    for y in reversed( range( SIZE ) ):
+        print(y + 1, *(board.get((x, y), ".") for x in range( SIZE )))
 
-
-def human_move(game):
+def human_move( game ):
     options = [f"{label(a)} {label(b)}" for a, b in game.legal_moves()]
     print("Допустимые ходы:", ", ".join(options))
+    
     while True:
         line = input("Ваш ход (например, b2 a3) или q для выхода в меню: ").strip().lower()
-        if line == "q":
+        if( line == "q" ):
             return None
         try:
             start, end = map(parse_square, line.split())
         except ValueError:
             print("Введите две клетки через пробел.")
             continue
-        if (start, end) in game.legal_moves():
+        if( (start, end) in game.legal_moves() ):
             return start, end
         print("Выберите ход из списка.")
 
-
-def play(human_color):
+def play( human_color ):
     game = Game()
-    print("w — белые, b — чёрные, W и B — дамки.")
+    print("w — белые, b — чёрные, W и B — дамки. Для выхода введите q.")
     turn_time = 0.0
     while True:
-        show_board(game.board)
+        show_board( game.board )
         result = game.result
-        if result is not None:
+        if( result is not None ):
             print("Ничья." if result == DRAW else f"Победили {COLORS[result]}.")
             return result
 
         player = game.player
-        print("Ходят", COLORS[player])
-        if game.forced is not None:
-            print("Продолжение взятия с", label(game.forced))
+        print("Ходят", COLORS[game.player])
+        if( game.forced is not None ):
+            print("Продолжите взятие с клетки", label( game.forced ))
 
-        if player == human_color:
-            move = human_move(game)
-            if move is None:
+        if( player == human_color ):
+            move = human_move( game )
+            if( move is None ):
                 return None
         else:
             print("MCTS выбирает ход…", flush=True)
             start = perf_counter()
             move = request_c_move(game)
             turn_time += perf_counter() - start
-            if move not in game.legal_moves():
+            if( move not in game.legal_moves() ):
                 raise RuntimeError(f"MCTS вернул недопустимый ход {move!r}")
             print(f"MCTS: {label(move[0])} → {label(move[1])}")
 
-        if not game.apply(move):
+        if( not game.apply(move) ):
             raise RuntimeError(f"Не удалось применить ход {move!r}")
 
-        # При серии прыжков суммируем время всех запросов за ход.
-        if player != human_color and game.player != player:
+        if( player != human_color and game.player != player ):
             print(f"Время MCTS за весь ход: {turn_time:.3f} с")
             turn_time = 0.0
-
 
 def main():
     while True:
         print(f"\nШашки {SIZE}×{SIZE}")
         print("1. Человек против MCTS")
-        print("2. MCTS против MCTS (в разработке)")
-        print("3. Обучение на автоматических партиях (в разработке)")
+        #print("2. MCTS против MCTS (демонстрация)")
+        #print("3. Обучение на автоматических партиях")
         print("0. Выход")
         mode = input("> ").strip().lower()
-        if mode in ("0", "q"):
+        if( mode in ("0", "q") ):
             return
-        if mode in ("2", "3"):
-            print("Режим пока недоступен.")
-            continue
-        if mode != "1":
-            print("Выберите пункт 0–3.")
+        if( mode != "1" ):
+            print("Выберите пункт 0–1.")
             continue
 
         while True:
             color = input("Ваш цвет: 1 — белые, 2 — чёрные, 0 — назад: ").strip()
-            if color in ("0", "1", "2"):
+            if( color in ("0", "1", "2") ):
                 break
-        if color == "0":
+            print("Некорректный ввод")
+        if( color == "0" ):
             continue
         try:
-            play(WHITE if color == "1" else BLACK)
-        except (OSError, RuntimeError, ImportError, AttributeError) as error:
+            play( WHITE if color == "1" else BLACK )
+        except( OSError, RuntimeError, ImportError, AttributeError ) as error:
             print(f"Не удалось продолжить партию: {error}")
-
 
 if __name__ == "__main__":
     try:
         main()
-    except (EOFError, KeyboardInterrupt):
-        print("\nВыход.")
+    except( EOFError, KeyboardInterrupt ):
+        print()

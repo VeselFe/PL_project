@@ -17,11 +17,12 @@ typedef struct MCTSNode
 
     Move *untried_moves;
     int untried_count;
-
     int child_count;
     int visits;
 
     double total_reward;
+    double prior;
+    double prior_weight;
 
 } MCTSNode;
 
@@ -53,7 +54,6 @@ static MCTSNode *create_node( const GameState *state, MCTSNode *parent, Move mov
         return node;
 
     node->children = calloc( move_count, sizeof(MCTSNode *) );
-
     node->untried_moves = malloc( move_count * sizeof(Move) );
 
     if( node->children == NULL || node->untried_moves == NULL )
@@ -101,7 +101,7 @@ static void free_tree( MCTSNode *node )
     free( node );
 }
 
-static MCTSNode *expand_node( MCTSNode *node )
+static MCTSNode *expand_node( MCTSNode *node, const Experience *model )
 {
     if( node == NULL || node->untried_count == 0 )
     {
@@ -124,6 +124,18 @@ static MCTSNode *expand_node( MCTSNode *node )
     if( child == NULL )
     {
         return NULL;
+    }
+
+    if( model != NULL &&  model->games_played > 0 && child->untried_count > 0 )
+    {
+        double value = experience_value( model, &new_state );
+
+        if( node->state.player == GAME_WHITE )
+            child->prior = value;
+        else
+            child->prior = 1.0 - value;
+
+        child->prior_weight = EXPERIENCE_WEIGHT;
     }
 
     node->children[node->child_count] = child;
@@ -181,6 +193,19 @@ static int simulate_game( const GameState *state, int *result )
     }
 }
 
+static double calculate_node_value( const MCTSNode *node )
+{
+    double reward = node->total_reward + node->prior_weight * node->prior;
+    double visits = node->visits + node->prior_weight;
+
+    if( visits == 0 )
+    {
+        return 0.5;
+    }
+
+    return reward / visits;
+}
+
 static double calculate_uct( const MCTSNode *node )
 {
     if( node->visits == 0 )
@@ -188,7 +213,7 @@ static double calculate_uct( const MCTSNode *node )
         return DBL_MAX;
     }
 
-    double knowledge = node->total_reward / node->visits;
+    double knowledge = calculate_node_value( node );
     double exploration = UCT_CONST * sqrt( log( node->parent->visits ) / node->visits );
 
     return knowledge + exploration;
@@ -230,33 +255,32 @@ static MCTSNode *select_node( MCTSNode *node )
     return node;
 }
 
-static void backpropagate( MCTSNode *node, int result )
+static double calculate_reward( int player, GameResult result )
 {
-    if( node == NULL )
-    {
-        return;
-    }
-
-    int player;
-    if( node->parent != NULL )
-        player = node->parent->state.player;
-    else
-        player = node->state.player;
-
-    double reward = 0;
     if( result == GAME_DRAW )   
-        reward = 0.5;
+        return 0.5;
     else if( player == GAME_WHITE && result == GAME_WHITE_WIN ) 
-        reward = 1.0;
+        return 1.0;
     else if( player == GAME_BLACK && result == GAME_BLACK_WIN ) 
-        reward = 1.0;
+        return 1.0;
 
+    return 0.0;
+}
+
+
+static void backpropagate( MCTSNode *node, GameResult result )
+{
     while( node != NULL )
     {
         node->visits++;
-        node->total_reward += reward;
 
-        reward = 1.0 - reward;
+        int player;
+        if( node->parent != NULL )
+            player = node->parent->state.player;
+        else
+            player = node->state.player;
+
+        node->total_reward += calculate_reward( player, result );
         node = node->parent;
     }
 }
@@ -279,7 +303,7 @@ static int best_move( const MCTSNode *root, Move *out_move )
             continue;
         }
 
-        double average_reward = child->total_reward / child->visits;
+        double average_reward = calculate_node_value( child );;
 
         if( average_reward > best_reward )
         {
@@ -298,7 +322,7 @@ static int best_move( const MCTSNode *root, Move *out_move )
     return GAME_OK;
 }
 
-int mcts_search( const GameState *state, int iterations, Move *out_move )
+int mcts_search( const GameState *state, int iterations, const Experience *model, Move *out_move )
 {
     if( state == NULL || out_move == NULL || iterations <= 0 )
     {
@@ -331,7 +355,7 @@ int mcts_search( const GameState *state, int iterations, Move *out_move )
         }
         if( node->untried_count > 0 )
         {
-            node = expand_node( node );
+            node = expand_node( node, model );
 
             if( node == NULL )
             {

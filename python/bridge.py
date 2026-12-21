@@ -3,7 +3,10 @@ from pathlib import Path
 
 from functools import lru_cache
 
-from .game import SIZE
+from .game import SIZE, WHITE, BLACK, DRAW
+from os import fsencode
+
+RESULT_CODES = {WHITE: 11, BLACK: 12, DRAW: 13}
 
 
 PIECE_CODES = {
@@ -67,27 +70,6 @@ def game_to_c_state( game ):
     return c_state
 
 
-def request_c_move( game ):
-    """передача состояния на си и обработка ответа"""
-
-    library = load_data_layer()
-
-    # Создаём C-представление состояния и структуру ответа
-    c_state = game_to_c_state( game )
-    c_move = CMove()
-
-    # Передаём C-функции адреса обеих структур.
-    status = library.data_layer_request_move(
-        ctypes.byref( c_state ),
-        ctypes.byref( c_move ),
-    )
-
-    if( status != 0 ):
-        raise RuntimeError(f"Ошибка запроса хода у C-агента: {status}")
-
-    return c_move_to_python( c_move )
-
-
 def c_move_to_python( c_move ):
     """преобразовать ответ агента в ход Python"""
 
@@ -96,7 +78,7 @@ def c_move_to_python( c_move ):
         (c_move.to.x, c_move.to.y),
     )
 
-@lru_cache(maxsize=1)
+@lru_cache( maxsize=1 )
 def load_data_layer():
     """загрузка DLL"""
 
@@ -109,4 +91,92 @@ def load_data_layer():
     ]
     library.data_layer_request_move.restype = ctypes.c_int
 
+
+    library.data_layer_request_move_ex.argtypes = [
+        ctypes.POINTER(CGameState),
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.POINTER(CMove),
+    ]
+    library.data_layer_request_move_ex.restype = ctypes.c_int
+
+    library.data_layer_learn.argtypes = [
+        ctypes.POINTER(CGameState), ctypes.c_int, ctypes.c_int,
+    ]
+    library.data_layer_learn.restype = ctypes.c_int
+
+    library.data_layer_save.argtypes = [ctypes.c_char_p]
+    library.data_layer_save.restype = ctypes.c_int
+    library.data_layer_load.argtypes = [ctypes.c_char_p]
+    library.data_layer_load.restype = ctypes.c_int
+
+    library.data_layer_reset.argtypes = []
+    library.data_layer_reset.restype = None
+    library.data_layer_games_played.argtypes = []
+    library.data_layer_games_played.restype = ctypes.c_uint64
+
+    library.data_layer_set_seed.argtypes = [ctypes.c_uint]
+    library.data_layer_set_seed.restype = None
+
     return library
+
+def set_seed( seed ):
+    """Инициализация генератора случайных чисел в C."""
+    load_data_layer().data_layer_set_seed(seed)
+
+def _check_status( status, operation ):
+    if status != 0:
+        raise RuntimeError(f"{operation}. Код ошибки C {status}")
+
+
+def request_c_move( game, iterations=1000, use_experience=True ):
+    """Запросить ход MCTS с опытом или без него."""
+    if type(iterations) is not int or not 1 <= iterations <= 2147483647:
+        raise ValueError("Число итераций должно быть положительным и помещаться в int")
+
+    state = game_to_c_state(game)
+    move = CMove()
+    status = load_data_layer().data_layer_request_move_ex(
+        ctypes.byref(state), iterations, int(bool(use_experience)), ctypes.byref(move)
+    )
+    _check_status(status, "Не удалось получить ход")
+    return c_move_to_python(move)
+
+
+def learn_from_game( history, result ):
+    """Передать снимки CGameState перед каждым действием завершённой партии."""
+    if result not in RESULT_CODES:
+        raise ValueError("Нужен результат завершённой партии")
+    if not history:
+        raise ValueError("История партии пуста")
+
+    count = len(history)
+    states = (CGameState * count)(*history)
+    status = load_data_layer().data_layer_learn(states, count, RESULT_CODES[result])
+    _check_status(status, "Не удалось обучить модель")
+
+
+def _encode_path( filename ):
+    path = fsencode(filename)
+    if not path or b'\x00' in path:
+        raise ValueError("Недопустимое имя файла")
+    return path
+
+
+def save_experience( filename ):
+    status = load_data_layer().data_layer_save(_encode_path(filename))
+    _check_status(status, f"Не удалось сохранить модель в {filename}")
+
+
+def load_experience( filename ):
+    status = load_data_layer().data_layer_load(_encode_path(filename))
+    _check_status(status, f"Не удалось загрузить модель из {filename}")
+
+
+def reset_experience():
+    """Сбросить только модель в памяти."""
+    load_data_layer().data_layer_reset()
+
+
+def get_games_played():
+    return load_data_layer().data_layer_games_played()

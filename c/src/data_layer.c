@@ -1,8 +1,15 @@
+#include "data_layer.h"
+
 #include <stddef.h>
+#include <stdlib.h>
 
 #include "constants.h"
-#include "data_layer.h"
 #include "mcts.h"
+#include "experience.h"
+
+
+static Experience model = {0};
+
 
 int data_layer_get_player( const GameState *state )
 {
@@ -48,10 +55,54 @@ int data_layer_get_quiet_turns( const GameState *state )
 
 int data_layer_request_move( const GameState* state, Move* out_move )
 {
-    if( state == NULL || out_move == NULL ) 
+    return data_layer_request_move_ex( state, 1000, 1, out_move );
+}
+
+int data_layer_request_move_ex( const GameState *state,
+                                int iterations,
+                                int use_experience,
+                                Move *out_move )
+{
+    const Experience *current_model = NULL;
+
+    if( state == NULL || out_move == NULL || iterations <= 0 )
     {
-        return DATA_LAYER_ERROR;
+        return GAME_INVALID_ARGUMENT;
+    }
+    if( use_experience )
+    {
+        current_model = &model;
     }
 
-    return mcts_search( state, 1000, out_move );
+    return mcts_search( state, iterations, current_model, out_move );
+}
+
+int data_layer_learn( const GameState *history, int count, GameResult result )
+{
+    return experience_learn( &model, history, count, result );
+}
+
+int data_layer_save( const char *filename )
+{
+    return experience_save( &model, filename );
+}
+
+int data_layer_load( const char *filename )
+{
+    return experience_load( &model, filename );
+}
+
+void data_layer_reset( void )
+{
+    model = (Experience){0};
+}
+
+long data_layer_games_played( void )
+{
+    return model.games_played;
+}
+
+void data_layer_set_seed( unsigned int seed )
+{
+    srand( seed );
 }
