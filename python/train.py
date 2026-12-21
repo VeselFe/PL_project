@@ -14,7 +14,7 @@ TRAINING_GAMES = 500
 ITERATIONS = 50
 SAVE_INTERVAL = 25
 
-DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "v2"
 HEADER = ["game_number", "result", "actions", "iterations", "duration"]
 RESULTS = {WHITE: "Победа белых", BLACK: "Победа чёрных", DRAW: "Ничья"}
 
