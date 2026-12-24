@@ -8,7 +8,7 @@ from tempfile import NamedTemporaryFile
 from .bridge import get_games_played, load_experience, request_c_move, set_seed
 from .game import BLACK, DRAW, WHITE, Game
 
-DATA = Path(__file__).resolve().parents[1] / "data"
+DATA = Path(__file__).resolve().parents[1] / "data" / "v3"
 HEADER = ["checkpoint", "iterations", "seed", "color", "result", "score",
           "actions", "duration"]
 

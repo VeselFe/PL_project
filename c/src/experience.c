@@ -6,8 +6,68 @@
 #include <math.h>
 #include <string.h>
 
-#define EXPERIENCE_VERSION 1
+#define EXPERIENCE_VERSION 3
 #define LEARNING_RATE 0.1
+
+typedef struct
+{
+    int mobility;
+    int targets;
+    int promotions;
+} MoveStats;
+
+static int inside_board( int x, int y )
+{
+    return x >= 0 && x < BOARD_SIZE &&
+           y >= 0 && y < BOARD_SIZE;
+}
+
+// Считаем фигуры, а не варианты приземления дамки за одной жертвой.
+static MoveStats move_stats( const GameState *state, int player )
+{
+    GameState position = *state;
+    if( player != state->player )
+    {
+        position.player = player;
+        position.forced = (Coord){-1, -1};
+    }
+
+    MoveStats stats = {0};
+    Move moves[GAME_MAX_MOVES];
+    if( game_get_legal_moves( &position, moves, GAME_MAX_MOVES, &stats.mobility ) != GAME_OK )
+    {
+        return (MoveStats){0};
+    }
+
+    int attacked[BOARD_SIZE][BOARD_SIZE] = {0};
+    int promoting[BOARD_SIZE][BOARD_SIZE] = {0};
+    int last_row = player == GAME_WHITE ? BOARD_SIZE - 1 : 0;
+
+    for( int i = 0; i < stats.mobility; i++ )
+    {
+        Coord from = moves[i].from;
+        Coord to = moves[i].to;
+        if( to.y == last_row && position.board[from.y][from.x] == player &&
+            !promoting[from.y][from.x] )
+        {
+            promoting[from.y][from.x] = 1;
+            stats.promotions++;
+        }
+
+        int dx = to.x > from.x ? 1 : -1;
+        int dy = to.y > from.y ? 1 : -1;
+        int y = from.y + dy;
+        for( int x = from.x + dx; x != to.x; x += dx, y += dy )
+        {
+            if( position.board[y][x] != GAME_EMPTY && !attacked[y][x] )
+            {
+                attacked[y][x] = 1;
+                stats.targets++;
+            }
+        }
+    }
+    return stats;
+}
 
 static void extract_features( const GameState *state, double *features )
 {
@@ -19,6 +79,17 @@ static void extract_features( const GameState *state, double *features )
 
     int center_min = BOARD_SIZE / 2 - 1;
     int center_max = BOARD_SIZE / 2;
+
+        int white_progress = 0;
+    int black_progress = 0;
+
+    const int directions[4][2] =
+    {
+        {-1, -1},
+        {-1,  1},
+        { 1, -1},
+        { 1,  1}
+    };
 
     for( int y = 0; y < BOARD_SIZE; y++ )
     {
@@ -33,14 +104,14 @@ static void extract_features( const GameState *state, double *features )
 
             if( abs(piece) == GAME_WHITE_KING )
             {
-                features[FEATURE_KINGS] += color; // материальное преимущество
+                features[FEATURE_KINGS] += color;                               // материальное преимущество
             }
             else
             {
-                features[FEATURE_PIECES] += color;  // преимущество по дамкам
+                features[FEATURE_PIECES] += color;                              // преимущество по обычным шашкам
                 int distance = color == GAME_WHITE ? y : BOARD_SIZE - 1 - y;
                 double progress = (double) distance / (BOARD_SIZE - 1);
-                features[FEATURE_ADVANCEMENT] += color * progress; // преимущество по продвижению по доске
+                features[FEATURE_ADVANCEMENT] += color * progress;              // преимущество по продвижению по доске
             }
 
             // Контроль центра
@@ -49,8 +120,130 @@ static void extract_features( const GameState *state, double *features )
             {
                 features[FEATURE_CENTER] += color;
             }
+
+                        int king = abs( piece ) == GAME_WHITE_KING;
+            int neighbours = 0;
+            int protected = 0;
+            int can_move = 0;
+
+            for( int i = 0; i < 4; i++ )
+            {
+                int dx = directions[i][0];
+                int dy = directions[i][1];
+
+                int nx = x + dx;
+                int ny = y + dy;
+
+                if( !inside_board( nx, ny ) )
+                    continue;
+
+                int neighbour = state->board[ny][nx];
+
+                // Соседняя союзная шашка
+                if( neighbour * color > 0 )
+                {
+                    neighbours++;
+
+                    if( dy == -color || king )
+                    {
+                        protected = 1;
+                    }
+                }
+
+                // Возможность обычного перемещения
+                if( neighbour == GAME_EMPTY &&
+                    (king || dy == color) )
+                {
+                    can_move = 1;
+                }
+
+                // Возможность взятия
+                if( neighbour * color < 0 )
+                {
+                    int tx = nx + dx;
+                    int ty = ny + dy;
+
+                    if( inside_board( tx, ty ) &&
+                        state->board[ty][tx] == GAME_EMPTY )
+                    {
+                        can_move = 1;
+                    }
+                }
+            }
+
+            // Защищённые шашки
+            if( protected )
+            {
+                features[FEATURE_PROTECTED] += color;
+            }
+
+            // Изолированные шашки
+            if( neighbours == 0 )
+            {
+                features[FEATURE_ISOLATED] += color;
+            }
+
+            // Контроль домашней горизонтали
+            if( (color == GAME_WHITE && y == 0) ||
+                (color == GAME_BLACK && y == BOARD_SIZE - 1) )
+            {
+                features[FEATURE_BACK_ROW] += color;
+            }
+
+            // Контроль боковых краёв доски
+            if( x == 0 || x == BOARD_SIZE - 1 )
+            {
+                features[FEATURE_EDGE] += color;
+            }
+
+            // Заблокированные шашки
+            if( !can_move )
+            {
+                features[FEATURE_BLOCKED] += color;
+            }
+
+            // Контроль центра дамками
+            if( king &&
+                x >= center_min && x <= center_max &&
+                y >= center_min && y <= center_max )
+            {
+                features[FEATURE_KING_CENTER] += color;
+            }
+
+            // Максимальное продвижение простой шашки
+            if( !king )
+            {
+                if( color == GAME_WHITE && y > white_progress )
+                {
+                    white_progress = y;
+                }
+
+                if( color == GAME_BLACK &&
+                    BOARD_SIZE - 1 - y > black_progress )
+                {
+                    black_progress = BOARD_SIZE - 1 - y;
+                }
+            }
         }
     }
+
+    features[FEATURE_PROMOTION_DISTANCE] = (double)(white_progress - black_progress) / (BOARD_SIZE - 1);
+
+    int turn = state->player;
+    MoveStats active = move_stats( state, turn );
+    MoveStats opponent = move_stats( state, -turn );
+
+    features[FEATURE_TURN] = turn;
+    features[FEATURE_MOBILITY] = turn * (active.mobility - opponent.mobility) / (1.0 + active.mobility + opponent.mobility);
+    features[FEATURE_CAPTURES] = turn * active.targets;
+    features[FEATURE_THREATS] = -turn * opponent.targets;
+    features[FEATURE_PROMOTION] = turn * (active.promotions - opponent.promotions);
+    features[FEATURE_PROTECTED] /= 6.0;
+    features[FEATURE_ISOLATED] /= 6.0;
+    features[FEATURE_BACK_ROW] /= 3.0;
+    features[FEATURE_EDGE] /= 6.0;
+    features[FEATURE_BLOCKED] /= 6.0;
+    features[FEATURE_KING_CENTER] /= 2.0;
 }
 
 static double predict( const Experience *model, const double *features )
