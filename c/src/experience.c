@@ -6,62 +6,8 @@
 #include <math.h>
 #include <string.h>
 
-#define EXPERIENCE_VERSION 2
+#define EXPERIENCE_VERSION 1
 #define LEARNING_RATE 0.1
-
-typedef struct
-{
-    int mobility;
-    int targets;
-    int promotions;
-} MoveStats;
-
-// Считаем фигуры, а не варианты приземления дамки за одной жертвой.
-static MoveStats move_stats( const GameState *state, int player )
-{
-    GameState position = *state;
-    if( player != state->player )
-    {
-        position.player = player;
-        position.forced = (Coord){-1, -1};
-    }
-
-    MoveStats stats = {0};
-    Move moves[GAME_MAX_MOVES];
-    if( game_get_legal_moves( &position, moves, GAME_MAX_MOVES, &stats.mobility ) != GAME_OK )
-    {
-        return (MoveStats){0};
-    }
-
-    int attacked[BOARD_SIZE][BOARD_SIZE] = {0};
-    int promoting[BOARD_SIZE][BOARD_SIZE] = {0};
-    int last_row = player == GAME_WHITE ? BOARD_SIZE - 1 : 0;
-
-    for( int i = 0; i < stats.mobility; i++ )
-    {
-        Coord from = moves[i].from;
-        Coord to = moves[i].to;
-        if( to.y == last_row && position.board[from.y][from.x] == player &&
-            !promoting[from.y][from.x] )
-        {
-            promoting[from.y][from.x] = 1;
-            stats.promotions++;
-        }
-
-        int dx = to.x > from.x ? 1 : -1;
-        int dy = to.y > from.y ? 1 : -1;
-        int y = from.y + dy;
-        for( int x = from.x + dx; x != to.x; x += dx, y += dy )
-        {
-            if( position.board[y][x] != GAME_EMPTY && !attacked[y][x] )
-            {
-                attacked[y][x] = 1;
-                stats.targets++;
-            }
-        }
-    }
-    return stats;
-}
 
 static void extract_features( const GameState *state, double *features )
 {
@@ -91,7 +37,7 @@ static void extract_features( const GameState *state, double *features )
             }
             else
             {
-                features[FEATURE_PIECES] += color;  // преимущество по обычным шашкам
+                features[FEATURE_PIECES] += color;  // преимущество по дамкам
                 int distance = color == GAME_WHITE ? y : BOARD_SIZE - 1 - y;
                 double progress = (double) distance / (BOARD_SIZE - 1);
                 features[FEATURE_ADVANCEMENT] += color * progress; // преимущество по продвижению по доске
@@ -105,18 +51,6 @@ static void extract_features( const GameState *state, double *features )
             }
         }
     }
-
-    // Все признаки заданы с точки зрения белых. Угрозы соперника
-    // оцениваем на той же доске, как если бы очередь перешла к нему.
-    int turn = state->player;
-    MoveStats active = move_stats( state, turn );
-    MoveStats opponent = move_stats( state, -turn );
-    features[FEATURE_TURN] = turn;
-    features[FEATURE_MOBILITY] = turn * (active.mobility - opponent.mobility) /
-        (1.0 + active.mobility + opponent.mobility);
-    features[FEATURE_CAPTURES] = turn * active.targets;
-    features[FEATURE_THREATS] = -turn * opponent.targets;
-    features[FEATURE_PROMOTION] = turn * (active.promotions - opponent.promotions);
 }
 
 static double predict( const Experience *model, const double *features )
